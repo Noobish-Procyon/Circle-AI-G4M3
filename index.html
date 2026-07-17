@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Shape Summoner Boss Fight</title>
+  <style>
+    body { margin: 0; overflow: hidden; background: #111; }
+    canvas { display: block; }
+  </style>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<script>
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+function resize() {
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+}
+resize();
+window.addEventListener("resize", resize);
+
+// Player
+const player = {
+  x: canvas.width / 2,
+  y: canvas.height / 2,
+  radius: 20,
+  speed: 5,
+  color: "white",
+  hp: 100,
+  maxHp: 100,
+  regenRate: 0.1
+};
+
+// Projectiles
+const shots = [];
+
+// Summoned shapes
+const summons = [];
+
+// Boss
+let boss = null;
+
+// Game state
+let gameOver = false;
+
+// Current shape type
+let currentShape = 1;
+
+// Track mouse for aiming
+let lastMouseX = player.x;
+let lastMouseY = player.y;
+
+canvas.addEventListener("mousemove", (e) => {
+  lastMouseX = e.clientX;
+  lastMouseY = e.clientY;
+});
+
+// Spawn boss randomly
+function spawnBoss() {
+  boss = {
+    x: Math.random() * canvas.width,
+    y: Math.random() * canvas.height,
+    radius: 50,
+    hp: 10,
+    speed: 2,
+    color: "red"
+  };
+}
+
+setInterval(() => {
+  if (!boss && !gameOver) spawnBoss();
+}, Math.random() * 5000 + 5000);
+
+// Movement keys
+const keys = {};
+window.addEventListener("keydown", (e) => {
+  keys[e.key] = true;
+
+  if (e.key === "1") currentShape = 1;
+  if (e.key === "2") currentShape = 2;
+  if (e.key === "3") currentShape = 3;
+  if (e.key === "4") currentShape = 4;
+
+  if (e.key === " ") shootShape();
+});
+window.addEventListener("keyup", (e) => keys[e.key] = false);
+
+// Summon shapes by clicking
+canvas.addEventListener("click", (e) => {
+  if (gameOver) {
+    respawnPlayer();
+    return;
+  }
+
+  const summon = {
+    x: e.clientX,
+    y: e.clientY,
+    radius: 20,
+    color: `hsl(${Math.random()*360},80%,60%)`,
+    shape: currentShape,
+    hp: 10
+  };
+
+  summons.push(summon);
+  fuseSummons();
+});
+
+// Shooting
+function shootShape() {
+  const angle = Math.atan2(lastMouseY - player.y, lastMouseX - player.x);
+
+  shots.push({
+    x: player.x,
+    y: player.y,
+    radius: 12,
+    speed: 8,
+    dx: Math.cos(angle),
+    dy: Math.sin(angle),
+    color: `hsl(${Math.random()*360},80%,60%)`,
+    shape: currentShape
+  });
+}
+
+// Respawn
+function respawnPlayer() {
+  player.x = canvas.width / 2;
+  player.y = canvas.height / 2;
+  player.hp = player.maxHp;
+  gameOver = false;
+  boss = null;
+  shots.length = 0;
+  summons.length = 0;
+}
+
+// Draw shapes
+function drawShape(s) {
+  ctx.fillStyle = s.color;
+
+  if (s.shape === 1) {
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, s.radius, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  if (s.shape === 2) {
+    ctx.fillRect(s.x - s.radius, s.y - s.radius, s.radius * 2, s.radius * 2);
+  }
+
+  if (s.shape === 3) {
+    ctx.beginPath();
+    ctx.moveTo(s.x, s.y - s.radius);
+    ctx.lineTo(s.x - s.radius, s.y + s.radius);
+    ctx.lineTo(s.x + s.radius, s.y + s.radius);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  if (s.shape === 4) {
+    const spikes = 5;
+    const outer = s.radius;
+    const inner = s.radius / 2.5;
+    let rot = Math.PI / 2 * 3;
+    let step = Math.PI / spikes;
+
+    ctx.beginPath();
+    ctx.moveTo(s.x, s.y - outer);
+
+    for (let i = 0; i < spikes; i++) {
+      ctx.lineTo(s.x + Math.cos(rot) * outer, s.y + Math.sin(rot) * outer);
+      rot += step;
+      ctx.lineTo(s.x + Math.cos(rot) * inner, s.y + Math.sin(rot) * inner);
+      rot += step;
+    }
+
+    ctx.closePath();
+    ctx.fill();
+  }
+}
+
+// Fuse nearby summons
+function fuseSummons() {
+  for (let i = 0; i < summons.length; i++) {
+    for (let j = i + 1; j < summons.length; j++) {
+      const a = summons[i];
+      const b = summons[j];
+      const dist = Math.hypot(a.x - b.x, a.y - b.y);
+
+      if (dist < a.radius + b.radius) {
+        a.radius += b.radius * 0.5;
+        a.hp += b.hp;
+        summons.splice(j, 1);
+        j--;
+      }
+    }
+  }
+}
+
+// Game loop
+function update() {
+  if (!gameOver) {
+    if (keys["w"] || keys["W"]) player.y -= player.speed;
+    if (keys["s"] || keys["S"]) player.y += player.speed;
+    if (keys["a"] || keys["A"]) player.x -= player.speed;
+    if (keys["d"] || keys["D"]) player.x += player.speed;
+
+    player.hp += player.regenRate;
+    if (player.hp > player.maxHp) player.hp = player.maxHp;
+  }
+
+  if (boss && !gameOver) {
+    let angle = Math.atan2(player.y - boss.y, player.x - boss.x);
+
+    // Summons block
